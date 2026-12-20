@@ -77,7 +77,7 @@ nav button.on{background:var(--bd);color:var(--tx)}
  <section class="view" id="square">
   <div class="seg"><button id="q1" class="on" onclick="sqt(1)">📢 منشورات عامة</button><button id="q2" onclick="sqt(2)">📁 ملفات</button></div>
   <div id="sq1"><div class="pad"><button class="pri" onclick="openPost(1)">＋ اكتب منشورًا عامًا</button></div><div id="pfeed"></div></div>
-  <div id="sq2" style="display:none"><p class="note">📁 رفع الملفات يحتاج إعداد التخزين، وهو الخطوة القادمة.</p></div>
+  <div id="sq2" style="display:none"><div class="pad"><label class="pri">⬆️ رفع ملف (حتى 10MB)<input type="file" id="up" hidden onchange="upFile(this)"></label></div><div id="flist"></div></div>
  </section>
  <section class="view" id="msgs">
   <div class="top"><span>الرسائل</span><button class="sec" style="margin-inline-start:auto" onclick="newGroup()">＋ مجموعة</button></div>
@@ -91,7 +91,7 @@ nav button.on{background:var(--bd);color:var(--tx)}
  </section>
  <section class="view" id="me">
   <div class="pf"><div class="av">😎</div><b id="myn"></b><div class="stats"><div><b id="s1">0</b><small>منشورات</small></div><div><b id="s2">0</b><small>مجموعات</small></div></div>
-  <button class="sec" onclick="theme()">🌓 تبديل الوضع</button> <button class="sec" onclick="logout()">تسجيل الخروج</button></div>
+  <button class="sec" onclick="theme()">🌓 تبديل الوضع</button> <button class="sec" onclick="editName()">✏️ اسم المستخدم</button> <button class="sec" onclick="logout()">تسجيل الخروج</button></div>
  </section>
 </main>
 <nav>
@@ -146,8 +146,8 @@ async function logout(){await db.auth.signOut();location.reload()}
 async function init(){const {data}=await db.auth.getSession();if(data.session){me=data.session.user;start()}}
 async function loadProfs(){const {data}=await db.from('profiles').select('id,username,avatar');profs={};(data||[]).forEach(p=>profs[p.id]=p)}
 async function loadGroups(){const a=await db.from('groups').select('id,name'),b=await db.from('group_members').select('group_id').eq('user_id',me.id);groups=a.data||[];mg=new Set((b.data||[]).map(x=>x.group_id))}
-async function start(){$('#auth').classList.remove('on');await loadProfs();await Promise.all([feed(),loadGroups()]);$('#myn').textContent='@'+nm(me.id);go('home');setInterval(()=>{if(cur)loadMsgs()},4000)}
-async function refresh(){await loadProfs();await Promise.all([feed(),loadGroups()]);go(document.querySelector('.view.on').id);toast('تم التحديث')}
+async function start(){$('#auth').classList.remove('on');await loadProfs();await Promise.all([feed(),loadGroups(),loadFiles()]);$('#myn').textContent='@'+nm(me.id);go('home');setInterval(()=>{if(cur)loadMsgs()},4000)}
+async function refresh(){await loadProfs();await Promise.all([feed(),loadGroups(),loadFiles()]);go(document.querySelector('.view.on').id);toast('تم التحديث')}
 
 async function feed(){const {data,error}=await db.from('posts').select('id,body,kind,is_public,user_id,likes(user_id),comments(id)').order('created_at',{ascending:false}).limit(50);if(error)toast(error.message);posts=data||[];draw()}
 function card(p){const lk=p.likes.some(l=>l.user_id===me.id);
@@ -192,6 +192,17 @@ async function loadMsgs(){if(!cur)return;const c=cur;
 async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;$('#mi').value='';
  const r=await db.from('messages').insert(cur.t==='g'?{body:v,group_id:cur.id}:{body:v,receiver_id:cur.id});if(r.error)return toast(r.error.message);loadMsgs()}
 
+const fsz=n=>n>1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
+let files=[];
+async function loadFiles(){const {data,error}=await db.from('files').select('id,name,path,size_bytes,user_id').order('created_at',{ascending:false}).limit(100);if(error)toast(error.message);files=data||[];drawFiles()}
+function drawFiles(){$('#flist').innerHTML=files.map(f=>`<div class="item"><div class="av">${/\.(png|jpe?g|gif|webp)$/i.test(f.name)?'🖼️':'📄'}</div><div class="g"><b>${esc(f.name)}</b><small>${esc(nm(f.user_id))} · ${fsz(f.size_bytes||0)}</small></div><button onclick="dlFile(${f.id})">⬇️</button>${f.user_id===me.id?`<button onclick="delFile(${f.id})">🗑️</button>`:''}</div>`).join('')||'<p class="note">لا ملفات بعد، ارفع أول ملف.</p>'}
+async function upFile(inp){const f=inp.files[0];inp.value='';if(!f)return;if(f.size>10485760)return toast('الحد الأقصى 10MB');toast('جارٍ الرفع…');
+ const path=me.id+'/'+Date.now()+'_'+f.name.replace(/[^A-Za-z0-9._-]/g,'_');
+ const u=await db.storage.from('files').upload(path,f);if(u.error)return toast(u.error.message);
+ const r=await db.from('files').insert({name:f.name,path,size_bytes:f.size});if(r.error)return toast(r.error.message);toast('تم الرفع ✅');loadFiles()}
+async function dlFile(id){const f=files.find(x=>x.id===id);const {data,error}=await db.storage.from('files').createSignedUrl(f.path,3600,{download:f.name});if(error)return toast(error.message);window.open(data.signedUrl,'_blank')}
+async function delFile(id){const f=files.find(x=>x.id===id);await db.storage.from('files').remove([f.path]);const r=await db.from('files').delete().eq('id',id);if(r.error)return toast(r.error.message);loadFiles()}
+function editName(){ask('اسم المستخدم الجديد','حروف لاتينية وأرقام و _',async v=>{v=v.toLowerCase();if(!/^[a-z0-9_]{3,20}$/.test(v))return toast('3 إلى 20 حرفًا لاتينيًا أو أرقامًا أو _');const r=await db.from('profiles').update({username:v}).eq('id',me.id);if(r.error)return toast('الاسم محجوز أو غير صالح');await loadProfs();$('#myn').textContent='@'+nm(me.id);toast('تم ✅')})}
 async function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id===v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
  if(v==='explore'||v==='msgs'){await loadProfs();await loadGroups()}if(v==='explore')exp();if(v==='msgs')tab(tb)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
