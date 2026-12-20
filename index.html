@@ -90,7 +90,7 @@ nav button.on{background:var(--bd);color:var(--tx)}
   <h3>الأشخاص</h3><div id="plist"></div>
  </section>
  <section class="view" id="me">
-  <div class="pf"><div class="av">😎</div><b id="myn"></b><div class="stats"><div><b id="s1">0</b><small>منشورات</small></div><div><b id="s2">0</b><small>مجموعات</small></div></div>
+  <div class="pf"><div class="av">😎</div><b id="myn" dir="ltr"></b><div class="stats"><div><b id="s1">0</b><small>منشورات</small></div><div><b id="s2">0</b><small>مجموعات</small></div></div>
   <button class="sec" onclick="theme()">🌓 تبديل الوضع</button> <button class="sec" onclick="editName()">✏️ اسم المستخدم</button> <button class="sec" onclick="logout()">تسجيل الخروج</button></div>
  </section>
 </main>
@@ -195,12 +195,13 @@ async function send(){const v=$('#mi').value.trim();if(!v||!cur)return;$('#mi').
 const fsz=n=>n>1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
 let files=[];
 async function loadFiles(){const {data,error}=await db.from('files').select('id,name,path,size_bytes,user_id').order('created_at',{ascending:false}).limit(100);if(error)toast(error.message);files=data||[];drawFiles()}
-function drawFiles(){$('#flist').innerHTML=files.map(f=>`<div class="item"><div class="av">${/\.(png|jpe?g|gif|webp)$/i.test(f.name)?'🖼️':'📄'}</div><div class="g"><b>${esc(f.name)}</b><small>${esc(nm(f.user_id))} · ${fsz(f.size_bytes||0)}</small></div><button onclick="dlFile(${f.id})">⬇️</button>${f.user_id===me.id?`<button onclick="delFile(${f.id})">🗑️</button>`:''}</div>`).join('')||'<p class="note">لا ملفات بعد، ارفع أول ملف.</p>'}
+function drawFiles(){$('#flist').innerHTML=files.map(f=>`<div class="item"><div class="av">${/\.(png|jpe?g|gif|webp)$/i.test(f.name)?'🖼️':'📄'}</div><div class="g"><b>${esc(f.name)}</b><small>${esc(nm(f.user_id))} · ${fsz(f.size_bytes||0)}</small></div><button onclick="viewFile(${f.id})">👁️</button><button onclick="dlFile(${f.id})">⬇️</button>${f.user_id===me.id?`<button onclick="delFile(${f.id})">🗑️</button>`:''}</div>`).join('')||'<p class="note">لا ملفات بعد، ارفع أول ملف.</p>'}
 async function upFile(inp){const f=inp.files[0];inp.value='';if(!f)return;if(f.size>10485760)return toast('الحد الأقصى 10MB');toast('جارٍ الرفع…');
  const path=me.id+'/'+Date.now()+'_'+f.name.replace(/[^A-Za-z0-9._-]/g,'_');
  const u=await db.storage.from('files').upload(path,f);if(u.error)return toast(u.error.message);
  const r=await db.from('files').insert({name:f.name,path,size_bytes:f.size});if(r.error)return toast(r.error.message);toast('تم الرفع ✅');loadFiles()}
 async function dlFile(id){const f=files.find(x=>x.id===id);const {data,error}=await db.storage.from('files').createSignedUrl(f.path,3600,{download:f.name});if(error)return toast(error.message);window.open(data.signedUrl,'_blank')}
+async function viewFile(id){const f=files.find(x=>x.id===id);const {data,error}=await db.storage.from('files').createSignedUrl(f.path,3600);if(error)return toast(error.message);window.open(data.signedUrl,'_blank')}
 async function delFile(id){const f=files.find(x=>x.id===id);await db.storage.from('files').remove([f.path]);const r=await db.from('files').delete().eq('id',id);if(r.error)return toast(r.error.message);loadFiles()}
 function editName(){ask('اسم المستخدم الجديد','حروف لاتينية وأرقام و _',async v=>{v=v.toLowerCase();if(!/^[a-z0-9_]{3,20}$/.test(v))return toast('3 إلى 20 حرفًا لاتينيًا أو أرقامًا أو _');const r=await db.from('profiles').update({username:v}).eq('id',me.id);if(r.error)return toast('الاسم محجوز أو غير صالح');await loadProfs();$('#myn').textContent='@'+nm(me.id);toast('تم ✅')})}
 async function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id===v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
